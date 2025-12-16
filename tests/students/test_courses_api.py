@@ -96,3 +96,33 @@ def test_delete_course(api_client, course_factory):
 
     assert response.status_code == 204
     assert not Course.objects.filter(id=course.id).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "max_students,students_count,expected_status",
+    (
+        (1, 2, 400),  # превышаем лимит
+        (2, 2, 201),  # в пределах лимита
+    ),
+)
+def test_course_students_limit(
+    api_client, student_factory, settings, max_students, students_count, expected_status
+):
+    settings.MAX_STUDENTS_PER_COURSE = max_students
+    students = student_factory(_quantity=students_count)
+
+    url = reverse("courses-list")
+    payload = {
+        "name": "Limited Course",
+        "students": [student.id for student in students],
+    }
+    response = api_client.post(url, data=payload, format="json")
+
+    assert response.status_code == expected_status
+    if expected_status == 201:
+        data = response.json()
+        course = Course.objects.get(id=data["id"])
+        assert course.students.count() == students_count
+    else:
+        assert "students" in response.json()
